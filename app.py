@@ -119,7 +119,9 @@ def start():
         db.execute("INSERT INTO visits (id,email,ip,created,code,contact) VALUES (?,?,?,?,?,?)", (token,email,ip,now,code_hash(token,code),json.dumps(contact)))
     try:
         mail(email, "Your KPM verification code", f"Your KPM verification code is {code}. It expires in 10 minutes.")
-    except (OSError, KeyError, requests.RequestException):
+    except (OSError, KeyError, requests.RequestException) as exc:
+        status = exc.response.status_code if isinstance(exc, requests.HTTPError) and exc.response is not None else None
+        app.logger.warning("Verification email failed: %s HTTP status=%s", type(exc).__name__, status)
         return error("We couldn't send a verification code. Try again later.", 503)
     return jsonify(token=token)
 
