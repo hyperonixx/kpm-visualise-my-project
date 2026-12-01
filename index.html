@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en-AU"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Visualise My Project | Kings Property Maintenance</title>
+<style>
+:root{color-scheme:dark;--gold:#eed097;--panel:#202020;--line:#4c4437}
+*{box-sizing:border-box} body{margin:0;background:#111;color:#f7f3eb;font:16px/1.55 system-ui,sans-serif}
+main{width:min(92%,740px);margin:5vh auto 8vh} header p:first-child{color:var(--gold);letter-spacing:.1em;text-transform:uppercase;font-size:.8rem} h1{font:clamp(2.5rem,8vw,4.6rem)/1 Georgia,serif;margin:.3em 0} h2{font:1.75rem Georgia,serif;margin:0 0 1rem}
+section{padding:clamp(1rem,4vw,2rem);margin:1.4rem 0;background:var(--panel);border:1px solid var(--line);border-radius:12px}
+label{display:block;margin-bottom:.8rem} input,textarea,select{display:block;width:100%;margin:.3rem 0;padding:.65rem;border:1px solid #777;border-radius:5px;background:#141414;color:inherit;font:inherit} textarea{min-height:100px} button{background:var(--gold);color:#19140e;border:0;padding:.75rem 1rem;border-radius:6px;font:700 1rem system-ui;cursor:pointer} button:disabled{opacity:.6;cursor:wait} button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid var(--gold);outline-offset:3px} .pair{display:grid;grid-template-columns:1fr 1fr;gap:1rem} figure{margin:0} img{width:100%;display:block;border-radius:6px} figcaption,small{color:#ded2bc} #status{color:var(--gold)} @media(max-width:520px){.pair{grid-template-columns:1fr}}
+</style></head>
+<body><main>
+<header><p>Kings Property Maintenance · Bundaberg</p><h1>Visualise My Project</h1><p>See how a change could look on your own property and send your favourite design to KPM for a quote.</p></header>
+<p id="status" role="status"></p>
+<section id="details"><h2>Your details</h2><form id="contact">
+<label>Full name<input name="name" autocomplete="name" required maxlength="100"></label>
+<div class="pair"><label>Email<input name="email" type="email" autocomplete="email" required></label><label>Phone number<input name="phone" type="tel" autocomplete="tel" required></label></div>
+<label>Property street address<input name="address" autocomplete="address-line1" required></label>
+<div class="pair"><label>Suburb<input name="suburb" autocomplete="address-level2" required></label><label>Postcode<input name="postcode" autocomplete="postal-code" inputmode="numeric" pattern="[0-9]{4}" required></label></div>
+<button>Send verification code</button>
+</form></section>
+<section id="verification" hidden><h2>Verify your email</h2><form id="verify"><label>Six-digit code<input name="code" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" required></label><button>Verify email</button> <button type="button" id="back">Change details or resend</button></form></section>
+<section id="design" hidden><h2>Design your project</h2><form id="generate">
+<label>Property photo<input name="photo" type="file" accept="image/jpeg,image/png,image/webp" required></label>
+<div class="pair"><label>Project type<select name="kind"><option value="other">Other renovation or repair</option><option value="arbour">Timber arbour</option><option value="fence">Fence</option></select></label><label>Approximate width or length (metres)<input name="width" type="number" min="0.1" step="0.1"></label></div>
+<label>What would you like to change?<textarea name="description" placeholder="Add a timber arbour over the path and keep the fence and paving as they are." required minlength="5" maxlength="1200"></textarea></label>
+<p><small>Your photo and design instructions are sent to OpenAI to create your preview. KPM receives your quote request when you submit it.</small></p>
+<button>Generate preview</button>
+</form></section>
+<section id="concept" hidden><h2>Your project preview</h2>
+<div class="pair"><figure><img id="original" alt="Your original property photo"><figcaption>Original photo</figcaption></figure><figure><img id="after" alt="AI renovation preview"><figcaption>AI-generated concept</figcaption></figure></div>
+<h3 id="price"></h3><p id="assumptions"></p><p>Any estimate is a guide only. KPM will review the scope, measurements, materials and site conditions before issuing a formal quote. A site inspection may be required.</p>
+<form id="revise"><label>What would you like to change?<textarea name="description" required minlength="5" maxlength="1200"></textarea></label><button>Revise preview</button></form>
+<form id="quote" style="margin-top:1rem"><button>Send to KPM for a quote</button></form>
+</section>
+</main><script>
+const find = id => document.getElementById(id);
+const status = find('status');
+const money = new Intl.NumberFormat('en-AU',{style:'currency',currency:'AUD'});
+let token, preview, originalUrl;
+async function post(path, body) {
+  const form = body instanceof FormData;
+  const headers = {'X-Project-Session': token || ''};
+  if (!form) headers['Content-Type'] = 'application/json';
+  const response = await fetch(path, {method:'POST',headers,body:form ? body : JSON.stringify(body)});
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error || 'Please try again.');
+  return result;
+}
+function submit(id, pending, action) {
+  const form = find(id);
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (document.querySelector('button[aria-busy=true]')) return;
+    const button = form.querySelector('button');
+    button.disabled = true;
+    button.setAttribute('aria-busy','true');
+    status.textContent = pending;
+    try { await action(new FormData(form)); }
+    catch (error) { status.textContent = error.message; status.scrollIntoView({block:'nearest'}); }
+    finally { button.disabled = false; button.removeAttribute('aria-busy'); }
+  });
+}
+function show(result) {
+  preview = result.id;
+  find('after').src = result.image;
+  const price = result.estimate;
+  find('price').textContent = price ? 'Indicative price range · ' + money.format(price.low) + '–' + money.format(price.high) : 'Pricing available after KPM reviews your project';
+  find('assumptions').textContent = price?.assumptions || '';
+  find('concept').hidden = false;
+  find('design').hidden = true;
+  status.textContent = 'Your preview is ready.';
+  find('concept').scrollIntoView({block:'start'});
+}
+submit('contact','Sending verification code…',async data => {
+  token = (await post('/start',Object.fromEntries(data))).token;
+  find('details').hidden = true;
+  find('verification').hidden = false;
+  status.textContent = 'Check your inbox for your verification code.';
+});
+find('back').addEventListener('click', () => {
+  find('verification').hidden = true;
+  find('details').hidden = false;
+});
+submit('verify','Checking your code…',async data => {
+  await post('/verify',Object.fromEntries(data));
+  find('verification').hidden = true;
+  find('design').hidden = false;
+  status.textContent = 'Email verified.';
+});
+submit('generate','Generating your preview…',async data => {
+  const result = await post('/generate',data);
+  if (originalUrl) URL.revokeObjectURL(originalUrl);
+  originalUrl = URL.createObjectURL(data.get('photo'));
+  find('original').src = originalUrl;
+  show(result);
+});
+submit('revise','Updating your preview…',async data => {
+  data.set('previous',preview);
+  show(await post('/generate',data));
+  find('revise').reset();
+});
+submit('quote','Sending your quote request…',async () => {
+  await post('/submit',{preview});
+  status.textContent = 'Quote request sent. KPM will be in touch.';
+  find('quote').hidden = true;
+  find('revise').hidden = true;
+  status.scrollIntoView({block:'nearest'});
+});
+</script></body></html>
