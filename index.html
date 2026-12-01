@@ -36,7 +36,7 @@ label{display:block;margin-bottom:.8rem} input,textarea,select{display:block;wid
 const find = id => document.getElementById(id);
 const status = find('status');
 const money = new Intl.NumberFormat('en-AU',{style:'currency',currency:'AUD'});
-let token, preview, originalUrl;
+let token, preview, originalUrl, projectKind, projectWidth;
 async function post(path, body) {
   const form = body instanceof FormData;
   const headers = {'X-Project-Session': token || ''};
@@ -89,6 +89,8 @@ submit('verify','Checking your code…',async data => {
 });
 submit('generate','Generating your preview…',async data => {
   const result = await post('/generate',data);
+  projectKind = data.get('kind');
+  projectWidth = data.get('width');
   if (originalUrl) URL.revokeObjectURL(originalUrl);
   originalUrl = URL.createObjectURL(data.get('photo'));
   find('original').src = originalUrl;
@@ -96,6 +98,8 @@ submit('generate','Generating your preview…',async data => {
 });
 submit('revise','Updating your preview…',async data => {
   data.set('previous',preview);
+  data.set('kind',projectKind);
+  data.set('width',projectWidth);
   show(await post('/generate',data));
   find('revise').reset();
 });
